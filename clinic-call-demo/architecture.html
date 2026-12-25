@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How the AI receptionist works</title>
+<style>
+  :root { --ink:#0f172a; --mute:#64748b; --line:#cbd5e1; --bg:#f8fafc;
+          --phone:#0ea5e9; --plivo:#16a34a; --srv:#7c3aed; --ai:#ea580c; --code:#0b1220; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 32px 60px; }
+  h1 { font-size:30px; margin:0 0 4px; } .sub { color:var(--mute); margin:0 0 26px; }
+  h2 { font-size:15px; text-transform:uppercase; letter-spacing:.08em; color:var(--mute); margin:40px 0 14px; }
+
+  /* the pipeline */
+  .flow { display:grid; grid-template-columns: 1fr 60px 1fr 60px 1.2fr 60px 1.2fr; align-items:center; }
+  .box { background:#fff; border-radius:14px; padding:16px; box-shadow:0 2px 8px #0f172a14; border-top:5px solid; min-height:150px; }
+  .box h3 { margin:0 0 6px; font-size:18px; } .box p { margin:0; color:var(--mute); font-size:14.5px; }
+  .box .tag { display:inline-block; margin-top:10px; font-size:12px; padding:2px 8px; border-radius:20px; background:#f1f5f9; color:#334155; }
+  .phone { border-color:var(--phone); } .plivo { border-color:var(--plivo); } .srv { border-color:var(--srv); } .ai { border-color:var(--ai); }
+  .arrow { text-align:center; color:var(--mute); font-size:12px; line-height:1.2; }
+  .arrow b { display:block; font-size:24px; color:#94a3b8; letter-spacing:-2px; }
+  .below { display:grid; grid-template-columns: 1fr 60px 1fr 60px 1.2fr 60px 1.2fr; margin-top:10px; }
+  .below .box { grid-column:5; min-height:auto; border-color:#a78bfa; }
+  .below .note { grid-column:7; color:var(--mute); font-size:14px; padding:6px 4px; }
+
+  /* compare */
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .card { background:#fff; border-radius:14px; padding:18px 20px; box-shadow:0 2px 8px #0f172a14; }
+  .card h3 { margin:0 0 10px; font-size:17px; }
+  .chain { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .chip { padding:6px 12px; border-radius:8px; background:#f1f5f9; font-weight:600; font-size:14px; }
+  .chip.big { background:#ffedd5; color:#9a3412; }
+  .card ul { margin:6px 0 0 18px; padding:0; color:#334155; font-size:15px; }
+
+  /* steps */
+  ol.steps { counter-reset:s; list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  ol.steps li { background:#fff; border-radius:12px; padding:14px 16px 14px 52px; position:relative; box-shadow:0 2px 8px #0f172a10; font-size:15px; }
+  ol.steps li::before { counter-increment:s; content:counter(s); position:absolute; left:14px; top:13px; width:26px; height:26px;
+    border-radius:50%; background:var(--ink); color:#fff; font-weight:700; font-size:14px; display:grid; place-items:center; }
+  ol.steps b { display:block; }
+
+  /* code */
+  .codes { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  pre { margin:0; background:var(--code); color:#e2e8f0; border-radius:12px; padding:16px 18px; font:13.5px/1.55 Consolas, "Cascadia Code", monospace; overflow-x:auto; }
+  .cap { font-size:14px; color:var(--mute); margin:0 0 8px; }
+  .k { color:#c4b5fd; } .s { color:#86efac; } .c { color:#64748b; } .f { color:#fdba74; }
+  .msgline { margin:0 0 5px; } .msgline code, .card code { background:#f1f5f9; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  /* tool-call sequence diagram */
+  .seqcard { padding:18px 20px; }
+  .seq { display:grid; grid-template-columns: 170px 1fr 170px; row-gap:16px; column-gap:12px; align-items:center; }
+  .lane { font-weight:700; padding:8px; border-radius:10px; text-align:center; }
+  .lane.l { background:#ede9fe; color:var(--srv); } .lane.r { background:#ffedd5; color:var(--ai); }
+  .lane small { font-weight:400; color:var(--mute); }
+  .who { font-size:13px; color:var(--mute); text-align:right; } .who.r { text-align:left; }
+  .mid { min-width:0; }
+  .wire { position:relative; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0 8px; border-bottom:2.5px solid #94a3b8; }
+  .wire.to { justify-content:flex-start; } .wire.from { justify-content:flex-end; }
+  .wire.to::after, .wire.from::after { content:""; position:absolute; bottom:-7px; border:6px solid transparent; }
+  .wire.to::after { right:-2px; border-left:10px solid #94a3b8; } .wire.from::after { left:-2px; border-right:10px solid #94a3b8; }
+  .cap2 { font-size:12.5px; color:var(--mute); margin-top:4px; }
+  .json { font:12px/1.35 Consolas, monospace; background:#0b1220; color:#e2e8f0; padding:5px 9px; border-radius:7px; }
+  .json.hot { background:#7c2d12; color:#fff; box-shadow:0 0 0 3px #fdba74; } .json.sm { font-size:11.5px; }
+  .done { font:11px Consolas, monospace; padding:3px 7px; border-radius:6px; background:#e2e8f0; color:#334155; }
+  .frames { display:inline-flex; align-items:center; gap:3px; height:30px; }
+  .frames i { display:block; width:7px; border-radius:2px; background:#0ea5e9; }
+  .frames.ai i { background:#f97316; }
+  .frames i:nth-child(3n) { height:26px; } .frames i:nth-child(3n+1) { height:14px; } .frames i:nth-child(3n+2) { height:20px; }
+  .frames i:nth-child(4n) { height:9px; }
+  .act { grid-column:1 / span 3; }
+  .pipe { display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#f5f3ff; border:2px dashed #a78bfa; border-radius:12px; padding:10px 14px; color:#4c1d95; font-size:14px; }
+  .pipe > span:not(.json) { background:#fff; padding:5px 10px; border-radius:8px; }
+  .foot { margin:14px 0 0; color:var(--mute); font-size:13.5px; }
+
+  /* call flow blocks */
+  .callflow { display:flex; align-items:stretch; }
+  .cstep { flex:1; background:#fff; border-radius:12px; padding:12px 10px; text-align:center; box-shadow:0 2px 8px #0f172a12; border-top:4px solid var(--srv); display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .cstep.end { border-top-color:var(--bad, #b42318); }
+  .cstep .ic { font-size:28px; line-height:1; } .cstep b { font-size:15px; }
+  .cstep code { font-size:11.5px; color:#475569; background:#f1f5f9; padding:2px 6px; border-radius:5px; }
+  .carr { display:flex; align-items:center; color:#94a3b8; font-size:20px; padding:0 6px; }
+  footer { margin-top:36px; color:var(--mute); font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>A phone call with an AI in the middle</h1>
+  <p class="sub">Sunrise Family Clinic demo: a real Indian phone number, answered and dialled by a speech-to-speech model that can look things up and change bookings.</p>
+
+  <h2>The path of one call</h2>
+  <div class="flow">
+    <div class="box phone"><h3>Mobile phone</h3><p>Any ordinary phone. No app, no internet needed on the caller's side.</p><span class="tag">phone network</span></div>
+    <div class="arrow"><b>&#8644;</b>voice</div>
+    <div class="box plivo"><h3>Plivo</h3><p>Rents us an Indian number. Turns the phone call into a live audio stream over a WebSocket.</p><span class="tag">8 kHz phone audio, 20 ms chunks</span></div>
+    <div class="arrow"><b>&#8644;</b>WebSocket<br>via Cloudflare<br>tunnel (Mumbai)</div>
+    <div class="box srv"><h3>server.py <small>(this laptop)</small></h3><p>A small bridge: passes the caller's audio to the AI, plays the AI's voice back, and runs the actions the AI asks for.</p><span class="tag">Python, about 300 lines</span></div>
+    <div class="arrow"><b>&#8644;</b>WebSocket</div>
+    <div class="box ai"><h3>OpenAI Realtime</h3><p>One model hears the audio, decides what to do, and speaks the answer. Detects when the caller starts talking.</p><span class="tag">speech-to-speech + tool calls</span></div>
+  </div>
+  <div class="below">
+    <div class="box"><h3 style="font-size:16px">clinic.py</h3><p>Priya's instructions, doctors' days, appointments, and the five actions she may take: check availability, book, find, reschedule, cancel.</p></div>
+    <div class="note">&#8592; The AI never sees this code. It sees a short description of each action and chooses when to use it.</div>
+  </div>
+
+  <h2>Our server in the middle: two WebSockets, one bridge</h2>
+  <div class="card" style="padding:20px 22px">
+    <div style="display:grid; grid-template-columns: 1fr 1.6fr 1fr 1.6fr 1fr; gap:0; align-items:stretch; text-align:center; font-weight:700">
+      <div style="color:var(--plivo)">Plivo</div><div></div><div style="color:var(--srv)">server.py</div><div></div><div style="color:var(--ai)">OpenAI Realtime</div>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1.6fr 1fr 1.6fr 1fr; font-size:13.5px; margin-top:8px">
+      <div style="border-right:2px dashed var(--plivo)"></div>
+      <div style="padding:4px 10px">
+        <p style="margin:0 0 6px; color:var(--mute)"><b>WebSocket 1</b>: Plivo connects to us<br><code>wss://&lt;tunnel&gt;/media/&lt;secret&gt;</code></p>
+        <p class="msgline">&#8594; <code>start</code> stream id, call id</p>
+        <p class="msgline">&#8594; <code>media</code> 20 ms of caller audio (base64 &micro;-law, 8 kHz)</p>
+        <p class="msgline">&#8592; <code>playAudio</code> AI voice chunk</p>
+        <p class="msgline">&#8592; <code>clearAudio</code> stop playing (caller interrupted)</p>
+        <p class="msgline">&#8594; <code>stop</code> call ended</p>
+      </div>
+      <div style="border-left:2px dashed var(--srv); border-right:2px dashed var(--srv); padding:4px 8px; color:#334155">
+        <p style="margin:0 0 6px">Two loops run at once:</p>
+        <p style="margin:0 0 6px"><b>phone &#8594; AI</b><br>forward each audio chunk unchanged</p>
+        <p style="margin:0 0 6px"><b>AI &#8594; phone</b><br>forward voice, handle events</p>
+        <p style="margin:0"><b>tool call</b><br>run clinic.py, send the result back</p>
+      </div>
+      <div style="padding:4px 10px">
+        <p style="margin:0 0 6px; color:var(--mute)"><b>WebSocket 2</b>: we connect to OpenAI<br><code>wss://api.openai.com/v1/realtime</code></p>
+        <p class="msgline">&#8594; <code>session.update</code> persona, voice, tools, audio format</p>
+        <p class="msgline">&#8594; <code>input_audio_buffer.append</code> caller audio</p>
+        <p class="msgline">&#8592; <code>output_audio.delta</code> AI voice chunk</p>
+        <p class="msgline">&#8592; <code>speech_started</code> caller began talking</p>
+        <p class="msgline">&#8592; <code>function_call_arguments.done</code> "run check_availability"</p>
+        <p class="msgline">&#8594; <code>function_call_output</code> + <code>response.create</code></p>
+      </div>
+      <div style="border-left:2px dashed var(--ai)"></div>
+    </div>
+    <p style="margin:14px 0 0; color:var(--mute); font-size:14px">Plivo and OpenAI never talk to each other. Both speak the same phone audio format (8 kHz &micro;-law), so the server only relays bytes and never converts audio. Before the stream starts, Plivo makes one plain HTTPS request to <code>/answer</code> and our reply (a short XML <code>&lt;Stream&gt;</code> instruction) tells it where WebSocket 1 should connect.</p>
+  </div>
+
+  <h2>How Priya picks and uses a tool</h2>
+  <div class="card seqcard">
+    <div class="seq">
+      <div class="lane l">server.py <small>(our client)</small></div><div></div><div class="lane r">OpenAI speech-to-speech model</div>
+
+      <div class="who">once, at call start</div>
+      <div class="mid"><div class="wire to"><span class="json">session.update { tools: [ check_availability, book_appointment, reschedule, cancel, find, end_call ] }</span></div><div class="cap2">tool definitions first: name + description + JSON schema</div></div>
+      <div></div>
+
+      <div class="who">&#128222; caller hears</div>
+      <div class="mid"><div class="wire from"><span class="frames ai"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div class="cap2">"Hello, Sunrise Family Clinic, this is Priya. How can I help you today?"</div></div>
+      <div class="who r">just audio, no tool</div>
+
+      <div class="who">&#128222; caller speaks</div>
+      <div class="mid"><div class="wire to"><span class="frames"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div class="cap2">"Hi, I'd like to book an appointment." &middot; audio frames, every 20 ms</div></div>
+      <div></div>
+
+      <div class="who">&#128222; caller hears</div>
+      <div class="mid"><div class="wire from"><span class="frames ai"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div class="cap2">"Sure. Which doctor or speciality, and which day suits you?"</div></div>
+      <div class="who r">just audio, no tool</div>
+
+      <div class="who">&#128222; caller speaks</div>
+      <div class="mid"><div class="wire to"><span class="frames"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div class="cap2">"Can I see a dentist on Friday?"</div></div>
+      <div></div>
+
+      <div></div>
+      <div class="mid"><div class="wire from"><span class="frames ai"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="json hot">{ "name": "check_availability", "arguments": { "date": "2026-12-04", "speciality": "dentist" } }</span><span class="done">done</span></div><div class="cap2">one response: audio frames ("let me check") &#8594; then JSON at the end</div></div>
+      <div class="who r">&#129504; model decides:<br>speak, or call a tool</div>
+
+      <div class="act"><div class="pipe"><span>look up <b>check_availability</b> in our tools</span>&#8594;<span>run Python in clinic.py</span>&#8594;<span class="json sm">{ "Dr. Shetty": ["10:30", ...], "Dr. Khan": "on leave" }</span></div></div>
+      <div></div><div></div>
+
+      <div></div>
+      <div class="mid"><div class="wire to"><span class="json">function_call_output { result }</span><span class="json">response.create</span></div><div class="cap2">result back as JSON, then "speak now"</div></div>
+      <div></div>
+
+      <div class="who">&#128222; caller hears</div>
+      <div class="mid"><div class="wire from"><span class="frames ai"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div class="cap2">"Dr. Shetty is free at ten thirty; Dr. Khan is on leave this week."</div></div>
+      <div></div>
+    </div>
+    <p class="foot">We never ask for JSON on each turn. The definitions go once; the model chooses when to send a tool call instead of (or after) speaking.</p>
+  </div>
+  <h2>Why speech-to-speech</h2>
+  <div class="compare">
+    <div class="card">
+      <h3>The classic robot call</h3>
+      <div class="chain"><span class="chip">Speech to text</span>&#8594;<span class="chip">Language model</span>&#8594;<span class="chip">Text to speech</span></div>
+      <ul><li>Three services, three hand-offs, each adds delay.</li>
+          <li>Tone, hesitation and emotion are lost in the text step.</li>
+          <li>Interruptions are hard: the robot keeps talking.</li></ul>
+    </div>
+    <div class="card">
+      <h3>This demo</h3>
+      <div class="chain"><span class="chip big">One speech-to-speech model</span></div>
+      <ul><li>Audio in, audio out, in a single live session.</li>
+          <li>Natural turn-taking: talk over Priya and she stops to listen.</li>
+          <li>Switches language mid-call (English, Hindi, Kannada) without extra setup.</li>
+          <li>Still reliable: facts come only from our own actions, never invented.</li></ul>
+    </div>
+  </div>
+
+  <h2>What happens when you press "Call"</h2>
+  <div class="callflow">
+    <div class="cstep"><div class="ic">&#128433;&#65039;</div><b>Click Call</b><code>page &#8594; /api/call</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#9742;&#65039;</div><b>Plivo dials</b><code>calls make</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#128276;</div><b>Answered</b><code>Plivo &#8594; POST /answer</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#128196;</div><b>We reply XML</b><code>&lt;Stream&gt;wss://&hellip;</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#128268;</div><b>Sockets open</b><code>Plivo &#8644; us &#8644; OpenAI</code></div>
+  </div>
+  <div class="callflow" style="margin-top:12px">
+    <div class="cstep"><div class="ic">&#128075;</div><b>Priya greets</b><code>response.create</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#128483;&#65039;</div><b>Talk</b><code>audio &#8644; audio</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#9881;&#65039;</div><b>Tools</b><code>check &middot; book &middot; reschedule</code></div><div class="carr">&#10140;</div>
+    <div class="cstep"><div class="ic">&#128197;</div><b>Page updates</b><code>appointments table</code></div><div class="carr">&#10140;</div>
+    <div class="cstep end"><div class="ic">&#128244;</div><b>Goodbye</b><code>end_call &#8594; hang up</code></div>
+  </div>
+
+  <h2>The core, in two snippets</h2>
+  <div class="codes">
+    <div>
+      <p class="cap">1. The bridge: phone audio in, AI voice out (server.py, simplified)</p>
+<pre><span class="c"># caller -> AI: Plivo's audio goes to the model as is (no conversion)</span>
+<span class="k">if</span> msg[<span class="s">"event"</span>] == <span class="s">"media"</span>:
+    <span class="k">await</span> ai.send({<span class="s">"type"</span>: <span class="s">"input_audio_buffer.append"</span>,
+                   <span class="s">"audio"</span>: msg[<span class="s">"media"</span>][<span class="s">"payload"</span>]})
+
+<span class="c"># AI -> caller: the model's voice goes straight back to the phone</span>
+<span class="k">if</span> ev[<span class="s">"type"</span>] == <span class="s">"response.output_audio.delta"</span>:
+    <span class="k">await</span> phone.send({<span class="s">"event"</span>: <span class="s">"playAudio"</span>,
+                      <span class="s">"media"</span>: {<span class="s">"payload"</span>: ev[<span class="s">"delta"</span>]}})
+
+<span class="c"># caller starts talking: stop the AI mid-sentence</span>
+<span class="k">if</span> ev[<span class="s">"type"</span>] == <span class="s">"input_audio_buffer.speech_started"</span>:
+    <span class="k">await</span> phone.send({<span class="s">"event"</span>: <span class="s">"clearAudio"</span>})</pre>
+    </div>
+    <div>
+      <p class="cap">2. Giving the AI an action (clinic.py, simplified)</p>
+<pre><span class="c"># What the model sees: a name and a one-line description</span>
+{<span class="s">"type"</span>: <span class="s">"function"</span>, <span class="s">"name"</span>: <span class="s">"check_availability"</span>,
+ <span class="s">"description"</span>: <span class="s">"Which doctors work on a date, who is not</span>
+<span class="s">                 available and why, and free times."</span>,
+ <span class="s">"parameters"</span>: {<span class="s">"date"</span>: <span class="s">"YYYY-MM-DD"</span>, <span class="s">"speciality"</span>: <span class="s">"optional"</span>}}
+
+<span class="c"># What actually runs: plain Python, our rules, our data</span>
+<span class="k">def</span> <span class="f">check_availability</span>(date, speciality=<span class="s">""</span>):
+    <span class="k">for</span> doctor <span class="k">in</span> DOCTORS:
+        ok, why = _status(doctor, date)   <span class="c"># on leave? day off?</span>
+        ...
+    <span class="k">return</span> {<span class="s">"doctors"</span>: [...]}            <span class="c"># the model speaks this</span></pre>
+    </div>
+  </div>
+
+  <footer>Built today with Plivo (phone number and audio streaming), OpenAI Realtime (gpt-realtime-2.1, voice "marin"), FastAPI and a Cloudflare quick tunnel. Three files: server.py, clinic.py, index.html.</footer>
+</div>
+</body>
+</html>

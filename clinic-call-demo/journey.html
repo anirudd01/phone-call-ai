@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How we got here: earlier approaches</title>
+<style>
+  :root { --ink:#0f172a; --mute:#64748b; --bg:#f8fafc; --phone:#0ea5e9; --bt:#2563eb; --win:#0891b2;
+          --srv:#7c3aed; --ai:#ea580c; --db:#475569; --plivo:#16a34a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:1200px; margin:0 auto; padding:28px 32px 60px; }
+  h1 { font-size:30px; margin:0 0 4px; } .sub { color:var(--mute); margin:0 0 10px; }
+  h2 { font-size:21px; margin:38px 0 4px; display:flex; align-items:center; gap:12px; }
+  .badge { font-size:12px; font-weight:700; padding:3px 10px; border-radius:20px; letter-spacing:.04em; text-transform:uppercase; }
+  .parked { background:#fee2e2; color:#b91c1c; } .ready { background:#fef3c7; color:#92400e; } .live { background:#dcfce7; color:#166534; }
+  .lead { color:var(--mute); margin:0 0 16px; font-size:15.5px; }
+
+  .flow { display:flex; align-items:stretch; gap:0; }
+  .box { flex:1; background:#fff; border-radius:14px; padding:14px 15px; box-shadow:0 2px 8px #0f172a14; border-top:5px solid; min-width:0; }
+  .box h3 { margin:0 0 4px; font-size:16.5px; } .box p { margin:0; color:var(--mute); font-size:13.5px; }
+  .box .tag { display:inline-block; margin-top:8px; font-size:11.5px; padding:2px 8px; border-radius:20px; background:#f1f5f9; color:#334155; }
+  .arrow { width:92px; flex:none; display:flex; flex-direction:column; justify-content:center; text-align:center; color:var(--mute); font-size:11.5px; line-height:1.25; padding:0 4px; }
+  .arrow b { font-size:24px; color:#94a3b8; }
+  .arrow.bad b { color:#ef4444; } .arrow.bad { color:#b91c1c; font-weight:600; }
+  .side { display:flex; gap:14px; margin-top:12px; }
+  .side .box { border-top-color:var(--db); flex:none; width:auto; }
+
+  .lessons { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+  .card { background:#fff; border-radius:12px; padding:14px 18px; box-shadow:0 2px 8px #0f172a10; font-size:15px; }
+  .card h4 { margin:0 0 6px; font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); }
+  .card ul { margin:0; padding-left:18px; }
+
+  .hosts { display:flex; gap:10px; margin:8px 0 6px; }
+  .host { display:flex; align-items:center; gap:6px; font-weight:700; font-size:14px; padding:4px 10px 4px 5px; border-radius:30px; background:#f1f5f9; }
+  .host svg { width:26px; height:26px; flex:none; }
+
+  .noenv { background:#e0e7ff; color:#3730a3; }
+  .path { display:flex; align-items:stretch; gap:8px; margin:18px 0 6px; }
+  .path .step { flex:1; background:#fff; border-radius:12px; padding:12px 14px 12px 50px; position:relative; box-shadow:0 2px 8px #0f172a10; display:flex; flex-direction:column; gap:3px; }
+  .path .step small { color:var(--mute); font-size:13px; } .path .step .badge { align-self:flex-start; margin-top:4px; }
+  .path .n { position:absolute; left:13px; top:13px; width:26px; height:26px; border-radius:50%; background:var(--ink); color:#fff; font-weight:700; font-size:14px; display:grid; place-items:center; }
+  .path .go { display:flex; align-items:center; color:#94a3b8; font-size:22px; }
+  .today { margin-top:40px; background:#0f172a; color:#e2e8f0; border-radius:14px; padding:18px 22px; display:flex; align-items:center; gap:20px; }
+  .today b { color:#fff; } .today a { color:#93c5fd; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>How we got here</h1>
+  <p class="sub">The routes to put an AI on a phone call, in the order I went through them. Same AI core each time: OpenAI's speech-to-speech model behind a small backend.</p>
+
+  <div class="path">
+    <div class="step"><span class="n">1</span><b>Linux box</b><small>the ideal without a provider</small><span class="badge noenv">No Linux machine</span></div>
+    <div class="go">&#10140;</div>
+    <div class="step"><span class="n">2</span><b>Bluetooth on Windows</b><small>same idea, the laptop I had</small><span class="badge parked">Tried, failed</span></div>
+    <div class="go">&#10140;</div>
+    <div class="step"><span class="n">3</span><b>Plivo + cloud host</b><small>Railway or Fly.io</small><span class="badge ready">Deployed, no Indian legs</span></div>
+    <div class="go">&#10140;</div>
+    <div class="step"><span class="n">4</span><b>Plivo + local tunnel</b><small>this laptop, today</small><span class="badge live">Live</span></div>
+  </div>
+
+  <!-- ============================================================ 1. Linux -->
+  <h2>1. A SIM in a Linux box, no phone provider <span class="badge noenv">Idea: needs Linux, not tried</span></h2>
+  <p class="lead">With a Linux machine (an old PC or a Raspberry Pi), the SIM can sit in a USB 4G modem, or the phone can pair over Linux's mature Bluetooth hands-free stack. Asterisk, the open-source phone server, answers the call and streams the audio to our backend.</p>
+  <div class="flow">
+    <div class="box" style="border-top-color:var(--phone)"><h3>Customer</h3><p>Calls an ordinary mobile number.</p><span class="tag">GSM call</span></div>
+    <div class="arrow"><b>&#8594;</b>phone network</div>
+    <div class="box" style="border-top-color:var(--phone)"><h3>SIM in a USB 4G modem</h3><p>A voice-capable modem plugged into the Linux box. Or: the Android phone over Bluetooth hands-free (BlueZ + oFono / PipeWire).</p><span class="tag">USB serial + audio</span></div>
+    <div class="arrow"><b>&#8644;</b>USB</div>
+    <div class="box" style="border-top-color:#f59e0b"><h3>Linux box: Asterisk</h3><p>Answers automatically, many lines with more modems. Streams each call's audio out.</p><span class="tag">chan_quectel &middot; AudioSocket</span></div>
+    <div class="arrow"><b>&#8644;</b>TCP / WebSocket<br>raw audio</div>
+    <div class="box" style="border-top-color:var(--srv)"><h3>Backend</h3><p>Same FastAPI + Pipecat code, one more transport adapter.</p><span class="tag">on the same box</span></div>
+    <div class="arrow"><b>&#8644;</b></div>
+    <div class="box" style="border-top-color:var(--ai)"><h3>OpenAI Realtime</h3><p>Speech-to-speech, with tool calls.</p><span class="tag">gpt-realtime</span></div>
+  </div>
+  <div class="lessons">
+    <div class="card"><h4>Why it is attractive</h4><ul>
+      <li>No phone provider, no per-minute provider fees: just a SIM plan.</li>
+      <li>Auto-answer and auto-dial, with no person tapping a phone.</li>
+      <li>Everything runs on one box at home or in an office in India.</li></ul></div>
+    <div class="card"><h4>Why I did not take it</h4><ul>
+      <li>No Linux machine at hand: the work laptop is Windows without admin rights.</li>
+      <li>WSL and Docker on Windows cannot reach the laptop's Bluetooth or a USB modem without admin rights and extra drivers.</li>
+      <li>So I tried the same idea on Windows instead: step 2.</li></ul></div>
+  </div>
+
+  <!-- ============================================================ 2. Bluetooth -->
+  <h2>2. A SIM in an Android phone, bridged over Bluetooth on Windows <span class="badge parked">Tried, failed</span></h2>
+  <p class="lead">Idea: no telecom provider at all. A normal SIM in a spare phone; a Windows laptop pairs with it as a Bluetooth headset and passes the call audio to the AI.</p>
+  <div class="flow">
+    <div class="box" style="border-top-color:var(--phone)"><h3>Customer</h3><p>Calls an ordinary mobile number.</p><span class="tag">GSM call</span></div>
+    <div class="arrow"><b>&#8594;</b>phone network</div>
+    <div class="box" style="border-top-color:var(--phone)"><h3>Android phone</h3><p>Stock phone with the SIM. Answer and dial by hand.</p><span class="tag">SIM 2</span></div>
+    <div class="arrow bad"><b>&#8644;</b>Bluetooth<br>hands-free (HFP)<br>&#9888; link kept dropping</div>
+    <div class="box" style="border-top-color:var(--win)"><h3>Windows laptop: "bridge"</h3><p>Python app reads the call audio from the Bluetooth device and plays the AI's reply back into the call.</p><span class="tag">sounddevice / WASAPI, no Phone Link</span></div>
+    <div class="arrow"><b>&#8644;</b>WebSocket<br>PCM16, 16 kHz<br>+ JSON control</div>
+    <div class="box" style="border-top-color:var(--srv)"><h3>Backend</h3><p>FastAPI + Pipecat audio pipeline. Tickets, customers, recordings.</p><span class="tag">laptop first</span></div>
+    <div class="arrow"><b>&#8644;</b></div>
+    <div class="box" style="border-top-color:var(--ai)"><h3>OpenAI Realtime</h3><p>Speech-to-speech, with tool calls for tickets.</p><span class="tag">gpt-realtime</span></div>
+  </div>
+  <div class="side" style="justify-content:flex-end">
+    <div class="box"><h3 style="font-size:14.5px">SQLite</h3><p>customers, tickets, calls, outbound jobs</p></div>
+    <div class="box"><h3 style="font-size:14.5px">Recordings folder</h3><p>stereo WAV + transcript</p></div>
+  </div>
+  <div class="lessons">
+    <div class="card"><h4>What worked</h4><ul>
+      <li>Windows did expose the phone as a "Hands-Free" audio input and output (8 kHz mono).</li>
+      <li>The backend and bridge worked end to end with a laptop headset in place of the phone.</li></ul></div>
+    <div class="card"><h4>Why it failed</h4><ul>
+      <li>The phone kept dropping the Bluetooth link; opening its audio device gave a Windows driver error.</li>
+      <li>One call at a time, a person must tap Answer, and Android apps cannot capture call audio themselves.</li></ul></div>
+  </div>
+
+  <!-- ============================================================ 3. Cloud -->
+  <h2>3. A real phone provider, backend in the cloud <span class="badge ready">Deployed, no Indian legs</span></h2>
+  <p class="lead">Swap the phone and Bluetooth for Plivo, which streams the call audio straight to our backend. Pipecat already has a Plivo adapter, so the AI part stays the same. The backend was deployed to a cloud host (Railway, with Fly.io as the alternative).</p>
+  <div class="flow" style="margin-top:56px">
+    <div class="box" style="border-top-color:var(--phone)"><h3>Customer</h3><p>Any phone, calls in or is called.</p><span class="tag">phone network</span></div>
+    <div class="arrow"><b>&#8644;</b>call</div>
+    <div class="box" style="border-top-color:var(--plivo)"><h3>Plivo</h3><p>Indian landline-series number, KYC done. Many calls at once.</p><span class="tag">+91 80 &hellip;</span></div>
+    <div class="arrow"><b>&#8644;</b>media-stream<br>WebSocket<br>8 kHz &micro;-law</div>
+    <div class="box" style="border-top-color:var(--srv); position:relative">
+  <div class="hosts" style="position:absolute; top:-50px; left:0; margin:0">
+    <span class="host" title="Railway">
+      <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#13111c"/><path d="M8 13h16M8 19h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M12 9v14M20 9v14" stroke="#a78bfa" stroke-width="2.4" stroke-linecap="round"/></svg>
+      Railway</span>
+    <span class="host" title="Fly.io">
+      <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#7b3be2"/><path d="M16 6c-5 0-8 3.6-8 8 0 5 5 9 8 12 3-3 8-7 8-12 0-4.4-3-8-8-8z" fill="#fff"/><path d="M16 7c-2 3-2.6 12 0 18M16 7c2 3 2.6 12 0 18" stroke="#7b3be2" stroke-width="1.3" fill="none"/></svg>
+      Fly.io</span>
+  </div>
+      <h3>Backend in the cloud</h3><p>Same FastAPI + Pipecat code, new transport adapter. Docker image.</p>
+      <span class="tag">Railway or Fly.io</span></div>
+    <div class="arrow"><b>&#8644;</b>WebSocket</div>
+    <div class="box" style="border-top-color:var(--ai)"><h3>OpenAI Realtime</h3><p>Speech-to-speech + tool calls.</p><span class="tag">gpt-realtime</span></div>
+  </div>
+  <div class="side" style="justify-content:flex-end">
+    <div class="box"><h3 style="font-size:14.5px">Postgres</h3><p>replaces SQLite in the cloud</p></div>
+    <div class="box"><h3 style="font-size:14.5px">Volume</h3><p>call recordings</p></div>
+  </div>
+  <div class="lessons">
+    <div class="card"><h4>What we built</h4><ul>
+      <li>Plivo adapter, outbound dialling, Dockerfile and deploy files; the backend deployed to the cloud.</li>
+      <li>A Fly.io copy of today's clinic demo, ready to deploy.</li></ul></div>
+    <div class="card"><h4>Why it did not work</h4><ul>
+      <li>Plivo's Indian numbers need both call legs inside India; the cloud host was not in India (Railway has no India region).</li><li>Fly.io does have Mumbai, but that is another deploy and another copy of the code to look after.</li>
+      <li>For a demo, a laptop in Bangalore with a Cloudflare tunnel (Mumbai/Bangalore edge) is simpler and already in India.</li></ul></div>
+  </div>
+
+  <div class="today">
+    <div style="font-size:30px">&#10140;</div>
+    <div><b>4. Today, back to local: Plivo + this laptop + Cloudflare tunnel <span class="badge live">Live</span></b><br>
+      No Pipecat, no database: about 300 lines of Python bridging Plivo and OpenAI directly.
+      See <a href="architecture.html">architecture.html</a>.</div>
+  </div>
+</div>
+</body>
+</html>
