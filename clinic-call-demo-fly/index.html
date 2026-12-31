@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sunrise Family Clinic - AI receptionist</title>
+<style>
+  :root { --bg:#f5f7fa; --card:#fff; --ink:#1d2433; --mute:#6b7385; --ok:#1a7f4b; --bad:#b42318; --brand:#2563eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:18px 28px; background:#0f172a; color:#fff; display:flex; align-items:baseline; gap:16px; }
+  header h1 { font-size:20px; margin:0; } header span { color:#94a3b8; }
+  main { display:grid; grid-template-columns: 320px 1fr 380px; gap:18px; padding:18px 28px; }
+  .card { background:var(--card); border-radius:12px; padding:16px 18px; box-shadow:0 1px 3px #0001; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); margin:0 0 12px; }
+  label { display:block; font-size:13px; color:var(--mute); margin:10px 0 4px; }
+  input { width:100%; padding:9px 10px; border:1px solid #d0d5dd; border-radius:8px; font-size:15px; }
+  .btns { display:flex; gap:10px; margin-top:16px; }
+  button { flex:1; padding:12px; border:0; border-radius:10px; font-size:16px; font-weight:600; color:#fff; cursor:pointer; }
+  #call { background:var(--ok); } #end { background:var(--bad); } button:disabled { opacity:.35; cursor:default; }
+  #status { margin-top:18px; padding:14px; border-radius:10px; text-align:center; font-size:18px; font-weight:600; background:#eef2f6; }
+  #status.ringing { background:#fff4d6; animation:pulse 1s infinite; } #status.incall { background:#dcfce7; color:var(--ok); }
+  #status.ended { background:#fee4e2; color:var(--bad); }
+  @keyframes pulse { 50% { opacity:.55; } }
+  .hint { color:var(--mute); font-size:13px; margin-top:14px; }
+  #log { height:calc(100vh - 150px); overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .msg { max-width:80%; padding:9px 12px; border-radius:12px; }
+  .agent { background:#e0ecff; align-self:flex-start; } .caller { background:#ecfdf3; align-self:flex-end; }
+  .tool { font:12px/1.4 Consolas, monospace; color:#475467; background:#f2f4f7; align-self:stretch; max-width:none; }
+  .system { color:var(--mute); font-size:13px; align-self:center; background:none; }
+  .who { font-size:11px; color:var(--mute); display:block; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; } td, th { padding:6px 4px; border-bottom:1px solid #eef0f3; text-align:left; }
+  .yes { color:var(--ok); font-weight:600; } .no { color:var(--bad); font-weight:600; }
+  tr.new td, tr.rescheduled td { background:#fff7cc; transition:background 1s; } tr.cancelled td { color:#98a2b3; text-decoration:line-through; }
+  .stack { display:flex; flex-direction:column; gap:18px; }
+</style>
+</head>
+<body>
+<header><h1>Sunrise Family Clinic</h1><span>AI receptionist "Priya": Plivo phone line + OpenAI speech-to-speech</span></header>
+<main>
+  <section class="card">
+    <h2>Phone</h2>
+    <label for="to">Patient's mobile</label><input id="to" placeholder="+91 98XXX XXXXX">
+    <label for="name">Patient's name</label><input id="name" placeholder="e.g. Rahul Sharma">
+    <div class="btns"><button id="call">Call</button><button id="end" disabled>End call</button></div>
+    <div id="status">Idle</div>
+    <p class="hint">Or ring the clinic: <b id="number"></b></p>
+  </section>
+
+  <section class="card"><h2>Live conversation</h2><div id="log"></div></section>
+
+  <div class="stack">
+    <section class="card"><h2>Doctors <span id="dday"></span></h2><table id="doctors"></table></section>
+    <section class="card"><h2>Appointments</h2><table id="appts"></table></section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("to").value = localStorage.to || ""; $("name").value = localStorage.name || "";
+
+$("call").onclick = async () => {
+  localStorage.to = $("to").value; localStorage.name = $("name").value;
+  const r = await fetch("/api/call", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({to: $("to").value, name: $("name").value})});
+  if (!r.ok) alert((await r.json()).error);
+};
+$("end").onclick = () => fetch("/api/hangup", {method:"POST"});
+
+let shown = -1;
+async function refresh() {
+  const s = await (await fetch("/api/state")).json();
+  $("number").textContent = s.number;
+  const live = s.status === "ringing" || s.status === "in call";
+  $("call").disabled = live || !s.ready; $("end").disabled = !live;
+  const secs = s.started ? Math.round(s.now - s.started) : 0;
+  const label = {idle: s.ready ? "Ready" : "Connecting tunnel...", ringing:"Ringing...", "in call":`Connected (${s.direction})  ${Math.floor(secs/60)}:${String(secs%60).padStart(2,"0")}`, ended:"Call ended"}[s.status];
+  $("status").textContent = label; $("status").className = s.status.replace(" ", "");
+
+  if (s.transcript.length !== shown) {
+    shown = s.transcript.length;
+    $("log").innerHTML = s.transcript.map((m) => m.who === "system" || m.who === "tool"
+      ? `<div class="msg ${m.who}">${m.who === "tool" ? "&#9881; " : ""}${esc(m.text)}</div>`
+      : `<div class="msg ${m.who}"><span class="who">${m.who === "agent" ? "Priya (AI)" : "Caller"}</span>${esc(m.text)}</div>`).join("");
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  $("dday").textContent = "on " + s.doctors_day;
+  $("doctors").innerHTML = s.doctors.map((d) =>
+    `<tr><td><b>${esc(d.doctor)}</b><br><small>${esc(d.speciality)}</small></td>
+     <td class="${d.available ? "yes" : "no"}">${d.available ? "In" : "Not in"}</td><td><small>${esc(d.note)}</small></td></tr>`).join("");
+  $("appts").innerHTML = "<tr><th>#</th><th>Patient</th><th>Doctor</th><th>When</th></tr>" +
+    s.appointments.map((a) => `<tr class="${a.changed}"><td>${a.id}</td><td>${esc(a.patient)}</td>
+      <td>${esc(a.doctor.replace("Dr. ", "Dr "))}</td><td>${new Date(a.date).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})} ${a.time}</td></tr>`).join("");
+}
+setInterval(() => refresh().catch(() => {}), 700); refresh();
+</script>
+</body>
+</html>

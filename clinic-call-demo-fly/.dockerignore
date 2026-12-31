@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv/
+__pycache__/
+.ruff_cache/
+tunnel.log
+*.md
+fly.toml
+Dockerfile
+.dockerignore
+.gitignore

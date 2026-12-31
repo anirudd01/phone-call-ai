@@ -1,0 +1,33 @@
+# Fly.io config for the clinic phone-AI demo. Deploy steps: DEPLOY.md.
+app = "clinic-demo-fly"
+# Mumbai (bom) is no longer offered by Fly (not in `fly platform regions`, checked 2026-12-03);
+# Singapore is the nearest region to India.
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  OPENAI_REALTIME_MODEL = "gpt-realtime-2.1"
+  OPENAI_REALTIME_VOICE = "marin"
+  PLIVO_NUMBER = "+91XXXXXXXXXX"  # placeholder: put your Plivo number here before `fly deploy`
+  # PUBLIC_URL defaults to https://<app>.fly.dev (from FLY_APP_NAME); set it only for a custom domain.
+  # Secrets (fly secrets set): OPENAI_API_KEY, PLIVO_AUTH_ID, PLIVO_AUTH_TOKEN, DEMO_PASSWORD
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # One always-on machine: appointments live in memory and a live call must never be stopped.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  # WebSockets (Plivo media stream) pass through Fly's proxy with the default http handlers.
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 50
+    hard_limit = 100
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
