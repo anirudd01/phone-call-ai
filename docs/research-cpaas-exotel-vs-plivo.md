@@ -288,6 +288,21 @@ Files read: `backend\.venv\Lib\site-packages\pipecat\serializers\exotel.py` and 
 
 I did not research Knowlarity, Ozonetel or Vonage docs; the reasons are positioning, not verified product limits.
 
+### 9.1 Zoho CPaaS (checked 2026-11-22)
+
+Verdict: **cannot carry the voice agent.** Usable at most as a side channel for one-way notification calls, SMS or WhatsApp.
+
+Read from Zoho's OpenAPI spec (`Zoho CPaaS 1.1.0`, server `https://cpaas.zoho.com/v1.1`) [V]:
+
+- The whole voice surface is three endpoints: `POST /voice` (place an outbound call), `GET /voice/logs`, `GET /voice/logs/{message_id}`.
+- `POST /voice` plays either ad-hoc text-to-speech (`message_content`, `language`, `voice_gender` male/female) or a pre-built template that "may define a multi-step IVR flow with keypad input and call transfer". Nothing else.
+- No inbound call handling, no answer URL / call-flow markup, no status webhooks (status is polled from logs), no hangup or transfer API, no media streaming of any kind (no WebSocket, no audio format). The spec does not contain "stream", "websocket" or "webhook".
+- Auth: `Authorization: Zoho-enczapikey <key>` (per-agent API key).
+
+From Zoho's web pages [V, pricing page]: Voice is labelled **BETA** (US, IN, EU and AU data centres); numbers listed are Indian (Mumbai landline, virtual mobile with KYC). Zoho Voice (a separate cloud phone product) lists "Bring Your Own AI" as a plan feature; I found no developer docs for it [N].
+
+Why it doesn't fit: both our inbound and outbound calls are live conversations, so they need Plivo-style `<Stream bidirectional>` audio. Zoho CPaaS can only speak a fixed message or run a keypad IVR.
+
 ---
 
 ## 10. Side-by-side comparison
